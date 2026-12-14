@@ -1,5 +1,7 @@
 # JARVIS-0 · J0/J1 headless witness: results, gaps and gates
 
+> **Corrections since the merge of #1** are in [j1r.md](j1r.md): unbounded pending handles under slot pressure (fixed), a leak on a failed replay (fixed), no time bound on a turn (added), and the concrete proposer type (now a trait).
+
 Crate: `jarvis-rs/crates/jarvis-cogwitness`. It is a standalone workspace, not a member of `jarvis-rs`.
 
 > **The proposer is a deterministic MOCK.** A passing witness shows that Jarvis can sit on the existing consumer seam. It does **not** establish real LLM integration, token savings, attention parity or KV reuse.
@@ -47,7 +49,7 @@ cargo +1.100.1 test --manifest-path crates/lance-graph-flow/Cargo.toml     # 22 
 |---|---|---|---|
 | 1 | Known observations need no generative call | **OBSERVED** | `known_observations_resolve_natively_with_no_model_call`: all 9 verdicts match an independent oracle (Commit/Plan/Hold all reached), `requests == 0`. The disable control turns it red. |
 | 2 | Identical observations avoid recomputation | **REFUSED, named gap** | The seam retains no results: `Overlay::replay` is a full recompute by design. `an_identical_observation_is_recomputed_natively_never_from_a_consumer_cache` pins 1 native run per repeat and 0 model calls. Jarvis does not add a cache (GAP-RETAIN). |
-| 3 | A changed dependency invalidates retained state | **OBSERVED** for retained *references* | The pending proposal is current before `FrameStore::advance` and `Invalidated{SourceChanged}` after; its thought is discarded, not reused. A stale citation is refused with 0 ops. `every_moved_revision_is_refused_by_name` covers Map/Coordinates/Resealed. The disable control turns it red. |
+| 3 | A changed dependency invalidates retained state | **OBSERVED** for retained *references*, at **frame level only** (coarse: every reference sealed under the old frame is refused, whether or not the change touched what it depends on). Selective dependency-level invalidation is **not** shown. | The pending proposal is current before `FrameStore::advance` and `Invalidated{SourceChanged}` after; its thought is discarded, not reused. A stale citation is refused with 0 ops. `every_moved_revision_is_refused_by_name` covers Map/Coordinates/Resealed. The disable control turns it red. |
 | 4 | A novel contradiction yields a bounded proposal | **OBSERVED** (MOCK) | Exactly 1 turn; the candidate is placed in W1..=63, replayed through the admitted method (Plan) and the claim (Commit) is judged `claim_held = false`. The native decision stands, durable writes 0, pending 0 at the end. The disable control turns it red. |
 | 5 | Invalid or unauthorized references are refused | **OBSERVED** | Foreign frame (equal revisions, other store) → `ForeignFrame`; another store's `MethodRef` → `ForeignStore`; a discarded thought stays refused after its lane is reused (new generation); an unknown class's proposed plan → `UnknownClass`, nothing runs. |
 | 6 | The world is independent of the model worker | **OBSERVED** (MOCK worker thread) | Worker terminated: known observations still native with 0 requests; a proposal → `WorkerUnavailable`. After a restart proposals work again; revisions (2,1,1) and admitted behaviour are unchanged. |
@@ -64,7 +66,7 @@ cargo +1.100.1 test --manifest-path crates/lance-graph-flow/Cargo.toml     # 22 
 | contradiction (1 MOCK turn) | 26.3 µs | 32.7 µs | 94.7 µs | 14.0 | 4 167 | 2 000 / 2 000 |
 
 - **Cold:** `World::new` (DT64 registration of the compiled Rubicon table) costs 16.5 µs and 29 allocations. Spawning the mock worker thread costs 55.3 µs. The full fixture (cold world and worker, 10 observations, 2 revisits, worker restart) takes 1 188 µs.
-- **RSS:** 2 404 kB at start, 3 180 kB at the end.
+- **RSS:** 2 404 kB at start, 3 180 kB at the end. This is a fixture world: one registered class and a slot pool. It is **not** a populated resident world, and says nothing about residency at scale.
 - **Max outliers:** 314 µs on the first iteration, which is a cold-page effect.
 - **The mock-turn cost** is a thread round trip plus question text (about 500 bytes). It says nothing about a model.
 
@@ -106,6 +108,8 @@ World { BindStore, FrameStore, Overlay }                     // all owner types
 resolve(&mut World, &Observation, &mut dyn Proposer) -> Outcome
 Outcome = Native | Contradiction{proposal judged} | Unresolved{plans refused} | Refused(frame) | FlowRefused
 Proposer = one bounded cold turn (text or microcode), replaceable, lifetime ≠ World
+           (since J1-R: the two-method trait `proposer::Proposer`; in J0/J1 the code
+            took the concrete mock handle, which the description above overstated)
 ```
 
 - **Consumers:** ada-rs, Poltergeist, simulated agents, MedCare and enterprise apps would each supply an *intake* (typed observations citing store-issued frames) and a *proposer transport* (Rig, Claude, Gemini, mock). They would never supply a store, cache or runner.

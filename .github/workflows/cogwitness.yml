@@ -1,0 +1,68 @@
+# =============================================================================
+# cogwitness.yml — JARVIS-0 headless witness (EXO-617)
+# =============================================================================
+#
+# The witness crate is its own workspace (lance-graph floats on `main`,
+# EXO-171) and needs lance-graph's toolchain, so it is not part of rust-ci.yml.
+# Normal tests and the disable controls run as separate jobs: each disable
+# control MUST fail, so that job passes only if the suite turns red.
+# No desktop packages are installed: the witness has no desktop dependency.
+
+name: Cogwitness
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'jarvis-rs/crates/jarvis-cogwitness/**'
+      - '.github/workflows/cogwitness.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'jarvis-rs/crates/jarvis-cogwitness/**'
+      - '.github/workflows/cogwitness.yml'
+
+env:
+  CARGO_TERM_COLOR: always
+  TOOLCHAIN: "1.100.1"
+  MANIFEST: jarvis-rs/crates/jarvis-cogwitness/Cargo.toml
+
+jobs:
+  witness:
+    name: Witness tests, clippy, fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          rustup toolchain install "$TOOLCHAIN" --profile minimal -c clippy -c rustfmt
+      - name: Record resolved lance-graph revision
+        run: |
+          cargo +"$TOOLCHAIN" generate-lockfile --manifest-path "$MANIFEST"
+          grep -m1 -o 'lance-graph?branch=main#[0-9a-f]*' jarvis-rs/crates/jarvis-cogwitness/Cargo.lock
+      - name: fmt
+        run: cargo +"$TOOLCHAIN" fmt --manifest-path "$MANIFEST" -- --check
+      - name: clippy
+        run: cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --all-targets --all-features -- -D warnings
+      - name: test
+        run: cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --no-fail-fast
+
+  disable-controls:
+    name: Disable control ${{ matrix.feature }} (must fail)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: [disable-native-resolution, disable-frame-check, disable-claim-judgement]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - name: The suite must turn red
+        run: |
+          if cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --test j1_witness \
+               --features "${{ matrix.feature }}" --no-fail-fast; then
+            echo "::error::${{ matrix.feature }} left the witness green: the tests cannot see it"
+            exit 1
+          fi
+          echo "${{ matrix.feature }} turned the witness red, as required"

@@ -92,6 +92,8 @@ pub struct Replay {
     /// a worker restart).
     pub final_revisions: FrameRevisions,
     pub pending_at_end: usize,
+    /// Live thoughts in the pool at the end (must equal `pending_at_end`).
+    pub live_at_end: usize,
 }
 
 impl Replay {
@@ -309,5 +311,6 @@ pub fn run_replay() -> Replay {
         proposer,
         final_revisions: world.frames.revisions(),
         pending_at_end: world.pending.len(),
+        live_at_end: world.overlay.live(),
     }
 }

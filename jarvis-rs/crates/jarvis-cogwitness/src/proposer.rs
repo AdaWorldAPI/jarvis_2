@@ -10,6 +10,21 @@
 
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
+
+/// The resolver's only view of a model worker: one bounded turn, and the
+/// counters kept on the caller's side of the boundary. Not a provider
+/// framework: a real transport (Rig, Claude, Gemini) would implement these
+/// two methods and nothing else.
+pub trait Proposer {
+    /// One turn.
+    ///
+    /// # Errors
+    /// [`Unavailable`] when no answer comes back.
+    fn ask(&mut self, ask: Ask) -> Result<Answer, Unavailable>;
+    /// Counters for every request made through this proposer.
+    fn stats(&self) -> ProposerStats;
+}
 
 /// What the resolver asks. Each request is one bounded turn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +52,9 @@ pub enum Answer {
 pub enum Unavailable {
     /// The worker was terminated (or never started).
     Terminated,
+    /// The worker did not answer within the turn's time bound. The late
+    /// answer, if any, is dropped.
+    TimedOut,
 }
 
 /// How the mock answers. Deterministic and explicit: a script, not a model.
@@ -50,6 +68,9 @@ pub enum MockScript {
     Scripted,
     /// For any question: abstain.
     Abstain,
+    /// Sleep this many milliseconds, then abstain: a worker that answers too
+    /// late, to test the turn's time bound.
+    Stall(u64),
 }
 
 enum Msg {
@@ -67,6 +88,8 @@ pub struct ProposerStats {
     pub answered: u32,
     /// Requests refused because the worker was gone.
     pub unavailable: u32,
+    /// Requests whose answer did not arrive within the time bound.
+    pub timed_out: u32,
     /// Bytes of question text sent (a proxy; a mock has no tokens).
     pub bytes_out: u64,
     /// Bytes of answer text received.
@@ -76,12 +99,23 @@ pub struct ProposerStats {
 }
 
 /// The resolver's handle on the (mock) model worker.
+///
+/// Bounds: a turn is one request and one answer (count bound), and waits at
+/// most [`timeout`](Self::with_timeout) for it (time bound, default
+/// [`DEFAULT_TURN_TIMEOUT`]). The worker thread itself blocks on its request
+/// channel; [`terminate`](Self::terminate) sends `Stop` and joins it, so a
+/// worker in the middle of a slow answer is joined only once that answer is
+/// done (the answer goes nowhere).
 pub struct ProposerHandle {
     tx: Option<mpsc::Sender<Msg>>,
     join: Option<thread::JoinHandle<()>>,
     script: MockScript,
+    timeout: Duration,
     stats: ProposerStats,
 }
+
+/// How long one turn waits for its answer unless set otherwise.
+pub const DEFAULT_TURN_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl ProposerHandle {
     /// Start a MOCK worker thread with `script`.
@@ -91,10 +125,18 @@ impl ProposerHandle {
             tx: None,
             join: None,
             script,
+            timeout: DEFAULT_TURN_TIMEOUT,
             stats: ProposerStats::default(),
         };
         h.start();
         h
+    }
+
+    /// The same handle with a different time bound per turn.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     fn start(&mut self) {
@@ -139,7 +181,8 @@ impl ProposerHandle {
     /// One bounded turn.
     ///
     /// # Errors
-    /// [`Unavailable::Terminated`] when no worker is running.
+    /// [`Unavailable::Terminated`] when no worker is running;
+    /// [`Unavailable::TimedOut`] when it does not answer in time.
     pub fn ask(&mut self, ask: Ask) -> Result<Answer, Unavailable> {
         self.stats.requests += 1;
         self.stats.bytes_out += match &ask {
@@ -154,10 +197,17 @@ impl ProposerHandle {
             self.stats.unavailable += 1;
             return Err(Unavailable::Terminated);
         }
-        let a = rrx.recv().map_err(|_| {
-            self.stats.unavailable += 1;
-            Unavailable::Terminated
-        })?;
+        let a = match rrx.recv_timeout(self.timeout) {
+            Ok(a) => a,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                self.stats.timed_out += 1;
+                return Err(Unavailable::TimedOut);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                self.stats.unavailable += 1;
+                return Err(Unavailable::Terminated);
+            }
+        };
         self.stats.answered += 1;
         self.stats.bytes_in += match &a {
             Answer::Text(t) => t.len() as u64,
@@ -172,6 +222,15 @@ impl ProposerHandle {
     }
 }
 
+impl Proposer for ProposerHandle {
+    fn ask(&mut self, ask: Ask) -> Result<Answer, Unavailable> {
+        ProposerHandle::ask(self, ask)
+    }
+    fn stats(&self) -> ProposerStats {
+        ProposerHandle::stats(self)
+    }
+}
+
 impl Drop for ProposerHandle {
     fn drop(&mut self) {
         self.terminate();
@@ -180,6 +239,9 @@ impl Drop for ProposerHandle {
 
 /// The mock's whole behaviour. Pure.
 fn mock_answer(script: MockScript, ask: &Ask) -> Answer {
+    if let MockScript::Stall(ms) = script {
+        thread::sleep(Duration::from_millis(ms));
+    }
     match (script, ask) {
         (MockScript::Scripted, Ask::Candidate { question }) => {
             // The template line of the question, with <ANSWER> filled in.
