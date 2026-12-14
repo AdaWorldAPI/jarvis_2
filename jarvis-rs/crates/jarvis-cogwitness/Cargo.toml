@@ -27,6 +27,10 @@ lance-graph-flow = { git = "https://github.com/AdaWorldAPI/lance-graph", branch 
 lance-graph-dt64 = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
 lance-graph-contract = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
 lance-graph-thought-git = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main", default-features = false }
+# The Living Frame's field cards: OGAR's askama fieldview (render_field_view),
+# fed by DT64's Resolved::field_view rows. Optional; boundary only. It pulls
+# askama_axum by OGAR's documented feature-unification constraint.
+ogar-render-askama = { git = "https://github.com/AdaWorldAPI/OGAR", branch = "main", optional = true }
 # The external boundary only (the Living Frame report), never the resolver.
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
@@ -35,6 +39,8 @@ serde_json = { version = "1", optional = true }
 default = []
 # Serialize the replay report at the WebView boundary (examples/living_frame).
 report = ["dep:serde", "dep:serde_json"]
+# Render each resolved observation as an OGAR fieldview card (HTML).
+fieldview = ["report", "dep:ogar-render-askama"]
 # Disable controls. Each must turn at least one witness test red.
 # Send every observation to the proposer, skipping native resolution.
 disable-native-resolution = []
@@ -45,4 +51,4 @@ disable-claim-judgement = []
 
 [[example]]
 name = "living_frame"
-required-features = ["report"]
+required-features = ["fieldview"]

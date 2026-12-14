@@ -18,6 +18,13 @@
   td.num{text-align:right;font-variant-numeric:tabular-nums}
   td.detail{white-space:normal;color:var(--muted);font-size:12px}
   .mock{font-weight:600}
+  /* OGAR fieldview cards (ogar-render-askama field_view.askama markup) */
+  .ogar-fieldview{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px}
+  .fieldview-title{margin:0 0 8px;font-size:13px;font-weight:700}
+  .fieldview-fields{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
+  .fieldview-field{display:contents}
+  .fieldview-label{color:var(--muted);font-size:12px}
+  .fieldview-value{margin:0;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -41,6 +48,10 @@
         <h1>Resident decisions before any prompt</h1>
         <p class="hint" id="banner"></p>
         <div class="kpis" id="kpis"></div>
+        <div class="card" id="cardsbox" hidden>
+          <div class="card-head"><h2>Field cards</h2><p class="hint">DT64 <code>Resolved::field_view</code> → OGAR <code>render_field_view</code>, one per observation of a registered class; each field carries its mask position (<code>data-field-pos</code>).</p></div>
+          <div class="grid4" id="cards"></div>
+        </div>
         <div class="card sheet">
           <div class="scroll">
             <table>
@@ -107,6 +118,18 @@
     });
     kel.appendChild(d);
   });
+
+  // Cards are HTML rendered by OGAR's askama template, which escapes every
+  // value (escape="html", no |safe); they come from this crate's own replay.
+  if (r.cards && r.cards.length) {
+    var box = document.getElementById('cards');
+    r.cards.forEach(function (c) {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = c[1];
+      box.appendChild(wrap);
+    });
+    document.getElementById('cardsbox').hidden = false;
+  }
 
   var chip = { native: 'st-ok', model: 'st-warn', refused: 'st-bad' };
   var body = document.getElementById('rows');
