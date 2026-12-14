@@ -60,11 +60,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install toolchain
         run: rustup toolchain install "$TOOLCHAIN" --profile minimal
-      - name: The suite must turn red
+      - name: Build the witness with the control (must succeed)
+        # A compile or dependency failure here is an infrastructure failure,
+        # never evidence that a test caught the control.
+        run: cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --test j1_witness --features "${{ matrix.feature }}" --no-run
+      - name: The suite must turn red by a failing test
         run: |
-          if cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --test j1_witness \
-               --features "${{ matrix.feature }}" --no-fail-fast; then
+          set +e
+          cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --test j1_witness \
+            --features "${{ matrix.feature }}" --no-fail-fast 2>&1 | tee test.log
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -eq 0 ]; then
             echo "::error::${{ matrix.feature }} left the witness green: the tests cannot see it"
             exit 1
           fi
-          echo "${{ matrix.feature }} turned the witness red, as required"
+          # Red only counts if a test failed (not a crash, timeout or build error).
+          if ! grep -qE '^test result: FAILED\. [0-9]+ passed; [1-9][0-9]* failed' test.log; then
+            echo "::error::${{ matrix.feature }}: cargo test failed without a failing test (exit $code); not evidence"
+            exit 1
+          fi
+          echo "${{ matrix.feature }} turned the witness red by failing tests, as required"

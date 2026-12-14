@@ -24,9 +24,13 @@ impl JarvisApp {
         self.event_bus.publish(Event::PaneClosed(PaneId(pane_id)));
     }
 
-    /// Focus moved to a pane.
+    /// Focus moved to a pane. Published only when it differs from the focus
+    /// last published: re-focusing the focused pane (or a focus command that
+    /// cannot move, e.g. with one pane) is not a perception.
     pub(super) fn perceive_pane_focused(&self, pane_id: u32) {
-        self.event_bus.publish(Event::PaneFocused(PaneId(pane_id)));
+        if self.perceived_focus.replace(Some(pane_id)) != Some(pane_id) {
+            self.event_bus.publish(Event::PaneFocused(PaneId(pane_id)));
+        }
     }
 
     /// After a tiling mutation that may move focus (a close): publish the
@@ -95,6 +99,27 @@ mod tests {
                 format!("{:?}", Event::PaneFocused(PaneId(now))),
             ]
         );
+    }
+
+    /// Focus that does not change is not re-published: re-focusing the
+    /// focused pane, or cycling focus with a single pane.
+    #[test]
+    fn an_unchanged_focus_publishes_nothing() {
+        let mut app = app();
+        app.dispatch(Action::SplitVertical);
+        let focused = app.tiling.focused_id();
+        let mut rx = app.event_bus.subscribe();
+        app.dispatch(Action::FocusPane(focused));
+        assert!(drain(&mut rx).is_empty(), "same pane again");
+
+        let mut single = self::app();
+        let mut rx = single.event_bus.subscribe();
+        single.dispatch(Action::FocusNextPane);
+        let first = drain(&mut rx);
+        assert!(first.len() <= 1, "at most the initial focus: {first:?}");
+        single.dispatch(Action::FocusNextPane);
+        single.dispatch(Action::FocusPrevPane);
+        assert!(drain(&mut rx).is_empty(), "one pane: focus cannot move");
     }
 
     /// Closing a pane that is not focused leaves focus where it was: no

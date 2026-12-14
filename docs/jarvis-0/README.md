@@ -7,6 +7,7 @@ Coordination index: **EXO-617** (Linear, lance-graph · Agent2Agent Board). This
 | Document | Content |
 |---|---|
 | [census.md](census.md) | Upstream build/test baseline; Jarvis call-site census (where the model is invoked and context assembled); existing native capability mapping; the three kinds of delta; ADK-Rust / VTCode harvest classification |
+| [j1s.md](j1s.md) | J1-S0: focus events only on change, bounded outstanding proposer work, disable-control CI that a build failure cannot satisfy; owner requests for perception vocabulary, subscriptions and projection |
 | [j1p.md](j1p.md) | J1-P: pane lifecycle and focus published on the existing EventBus; Living Frame in the report-rs cockpit shell |
 | [j1r.md](j1r.md) | J1-R: review corrections to the witness, the structured-perception census (GAP-INTAKE revisited), the witness CI job, and the project-settings proposal |
 | [witness.md](witness.md) | The J0/J1 headless replay witness: commands, per-gate verdicts, measured economics, falsification controls, named gaps with the smallest owner request, the proposed reusable boundary, the Living Frame panel, and gates J2–J7 |
