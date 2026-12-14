@@ -32,6 +32,9 @@ pub struct Report {
     pub ledger: [(&'static str, u64); 7],
     pub proposer: [(&'static str, u64); 7],
     pub pending_at_end: usize,
+    /// OGAR fieldview cards `(seq, html)`, escaped by askama.
+    #[cfg(feature = "fieldview")]
+    pub cards: Vec<(u32, String)>,
 }
 
 fn resolution(o: &Outcome) -> &'static str {
@@ -168,6 +171,8 @@ impl Report {
                 ("worker_starts", u64::from(p.starts)),
             ],
             pending_at_end: replay.pending_at_end,
+            #[cfg(feature = "fieldview")]
+            cards: replay.cards.clone(),
         }
     }
 

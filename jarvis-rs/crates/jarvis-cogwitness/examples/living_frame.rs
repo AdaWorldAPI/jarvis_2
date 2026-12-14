@@ -5,7 +5,7 @@
 //!     --features report --example living_frame -- --out <dir>
 //! ```
 //!
-//! `<dir>` receives `plugin.toml`, `index.html` and `report.js`. Copy it to
+//! `<dir>` receives `plugin.toml`, `index.html`, `portal.css` and `report.js`. Copy it to
 //! `~/.config/jarvis/plugins/living-frame/` to open it from the palette. The
 //! example never writes outside `--out`, and refuses to run without it.
 
@@ -16,6 +16,8 @@ use jarvis_cogwitness::report::Report;
 
 const PLUGIN_TOML: &str = include_str!("../plugin/living-frame/plugin.toml");
 const INDEX_HTML: &str = include_str!("../plugin/living-frame/index.html");
+/// The report-rs cockpit shell and a2ui dark theme, copied as static CSS.
+const PORTAL_CSS: &str = include_str!("../plugin/living-frame/portal.css");
 
 /// The resolved lance-graph git revision, read from this workspace's
 /// (uncommitted) Cargo.lock.
@@ -47,6 +49,7 @@ fn main() {
     std::fs::create_dir_all(&out).expect("create --out");
     std::fs::write(out.join("plugin.toml"), PLUGIN_TOML).expect("write plugin.toml");
     std::fs::write(out.join("index.html"), INDEX_HTML).expect("write index.html");
+    std::fs::write(out.join("portal.css"), PORTAL_CSS).expect("write portal.css");
     std::fs::write(
         out.join("report.js"),
         format!("window.JARVIS0_REPORT = {};\n", report.to_json()),

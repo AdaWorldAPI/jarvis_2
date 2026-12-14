@@ -86,6 +86,7 @@ impl JarvisApp {
             self.last_terminal_focus = Some(focused_id);
         }
         tracing::info!(focused_id, "notify_focus_changed: will focus pane");
+        self.perceive_pane_focused(focused_id);
 
         if let Some(ref registry) = self.webviews {
             for pane_id in registry.active_panes() {

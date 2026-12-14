@@ -94,6 +94,10 @@ pub struct Replay {
     pub pending_at_end: usize,
     /// Live thoughts in the pool at the end (must equal `pending_at_end`).
     pub live_at_end: usize,
+    /// One OGAR fieldview card per step whose class the world registers,
+    /// rendered from the live world before it is dropped: `(seq, html)`.
+    #[cfg(feature = "fieldview")]
+    pub cards: Vec<(u32, String)>,
 }
 
 impl Replay {
@@ -304,6 +308,14 @@ pub fn run_replay() -> Replay {
     events.push(e);
 
     world.discard_all();
+    #[cfg(feature = "fieldview")]
+    let cards = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Step(s) => crate::fieldview::card(&world, s).map(|h| (s.seq, h)),
+            _ => None,
+        })
+        .collect();
     let proposer = worker.stats();
     Replay {
         events,
@@ -312,5 +324,7 @@ pub fn run_replay() -> Replay {
         final_revisions: world.frames.revisions(),
         pending_at_end: world.pending.len(),
         live_at_end: world.overlay.live(),
+        #[cfg(feature = "fieldview")]
+        cards,
     }
 }

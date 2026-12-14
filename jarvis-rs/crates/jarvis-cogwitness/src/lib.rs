@@ -27,6 +27,8 @@
 //!
 //! The proposer is a deterministic MOCK ([`proposer`]); see its module doc.
 
+#[cfg(feature = "fieldview")]
+pub mod fieldview;
 pub mod fixture;
 pub mod proposer;
 #[cfg(feature = "report")]
@@ -520,6 +522,10 @@ pub struct Step {
     pub model_requests: u32,
     /// Native runs during this step.
     pub native_runs: u32,
+    /// The observation's class, phase and verdict (for the fieldview).
+    pub class: u32,
+    pub phase: KanbanColumn,
+    pub verdict: RevisionVerdict,
 }
 
 /// Resolve `obs` and record counters and latency for it.
@@ -540,6 +546,9 @@ pub fn step(
         nanos,
         model_requests: proposer.stats().requests - r0,
         native_runs: world.ledger.native_runs - n0,
+        class: obs.class,
+        phase: obs.phase,
+        verdict: obs.verdict,
     }
 }
 

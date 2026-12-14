@@ -1,47 +1,70 @@
 <!DOCTYPE html>
-<html lang="en">
+<!--
+  Living Frame: read-only view of an actual jarvis-cogwitness replay (report.js).
+  Layout and styling reuse the report-rs cockpit shell (a2-shell, topbar, side,
+  pane, kpis, cards, st-* status chips) and the a2ui-theme dark theme, copied
+  statically into portal.css (provenance in its header). No askama, no htmx, no
+  IPC: this page renders report.js and holds no state. Without report.js it says
+  so and shows nothing simulated.
+-->
+<html lang="en" data-theme="dark" data-density="compact">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Living Frame — JARVIS-0 witness</title>
+<link rel="stylesheet" href="portal.css">
 <style>
-  :root { color-scheme: dark; --fg:#d8dee9; --dim:#7b8494; --bg:#11151c; --line:#232a35;
-          --native:#7fbf7f; --model:#e0b05a; --refused:#d46a6a; }
-  body { margin:0; padding:16px; background:var(--bg); color:var(--fg);
-         font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
-  h1 { font-size:15px; margin:0 0 4px; }
-  .banner { color:var(--model); margin:0 0 12px; }
-  .meta { color:var(--dim); margin-bottom:12px; }
-  table { border-collapse:collapse; width:100%; }
-  th, td { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--dim); font-weight:normal; }
-  td.num { text-align:right; font-variant-numeric:tabular-nums; }
-  .native { color:var(--native); } .model { color:var(--model); } .refused { color:var(--refused); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:16px 0; }
-  .card { border:1px solid var(--line); padding:8px 10px; }
-  .card h2 { font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:normal; }
-  .missing { color:var(--refused); }
+  .a2-shell{margin:0;border-radius:0;box-shadow:none}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.detail{white-space:normal;color:var(--muted);font-size:12px}
+  .mock{font-weight:600}
+  /* OGAR fieldview cards (ogar-render-askama field_view.askama markup) */
+  .ogar-fieldview{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px}
+  .fieldview-title{margin:0 0 8px;font-size:13px;font-weight:700}
+  .fieldview-fields{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
+  .fieldview-field{display:contents}
+  .fieldview-label{color:var(--muted);font-size:12px}
+  .fieldview-value{margin:0;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
-<h1>Living Frame</h1>
-<p class="banner" id="banner"></p>
-<div class="meta" id="meta"></div>
-<div class="grid">
-  <div class="card"><h2>World</h2><div id="world"></div></div>
-  <div class="card"><h2>Native substrate (ledger)</h2><div id="ledger"></div></div>
-  <div class="card"><h2>Model worker</h2><div id="proposer"></div></div>
+<div class="a2-shell">
+  <header data-region="topbar" class="topbar">
+    <span class="brand"><span class="logo">J</span><span class="b1">JARVIS-0</span></span>
+    <span class="hint" id="meta"></span>
+    <div class="tools"><span class="badge st-warn mock" id="mockbadge">MOCK proposer</span></div>
+  </header>
+  <div class="a2-body shell" style="grid-template-columns:240px 1fr">
+    <aside class="side">
+      <div class="side-foot" style="margin-top:0;border-top:0">
+        <strong>World</strong><div id="world"></div>
+        <br><strong>Native substrate</strong><div id="ledger"></div>
+        <br><strong>Model worker</strong><div id="proposer"></div>
+      </div>
+    </aside>
+    <div class="work">
+      <main data-region="center" class="pane">
+        <p class="h1-kind">Living Frame · read-only</p>
+        <h1>Resident decisions before any prompt</h1>
+        <p class="hint" id="banner"></p>
+        <div class="kpis" id="kpis"></div>
+        <div class="card" id="cardsbox" hidden>
+          <div class="card-head"><h2>Field cards</h2><p class="hint">DT64 <code>Resolved::field_view</code> → OGAR <code>render_field_view</code>, one per observation of a registered class; each field carries its mask position (<code>data-field-pos</code>).</p></div>
+          <div class="grid4" id="cards"></div>
+        </div>
+        <div class="card sheet">
+          <div class="scroll">
+            <table>
+              <thead><tr><th>#</th><th>event</th><th>outcome</th><th>resolved by</th>
+                <th>model req.</th><th>native runs</th><th>ns (reported)</th><th>detail</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
 </div>
-<table>
-  <thead><tr><th>#</th><th>event</th><th>outcome</th><th>resolved by</th>
-    <th>model req.</th><th>native runs</th><th>ns (reported)</th><th>detail</th></tr></thead>
-  <tbody id="rows"></tbody>
-</table>
-<!--
-  Read-only. This page renders report.js, written by
-  `cargo run --features report --example living_frame -- --out <dir>` from an actual
-  replay run. It sends no IPC and holds no state; when report.js is missing it shows
-  that, rather than anything simulated.
--->
 <script src="report.js"></script>
 <script>
 (function () {
@@ -49,15 +72,16 @@
   var text = function (id, s) { document.getElementById(id).textContent = s; };
   if (!r) {
     text('banner', 'No report.js: run the witness example to produce one. Nothing is shown in its place.');
-    document.getElementById('banner').className = 'missing';
+    document.getElementById('banner').className = 'hint st-bad';
+    document.getElementById('mockbadge').hidden = true;
     return;
   }
   text('banner', r.mock_proposer
     ? 'MOCK proposer: these rows show the consumer seam, not a real model, token savings or attention parity.'
     : '');
-  text('meta', r.source + ' · lance-graph ' + r.lance_graph_rev);
+  text('meta', r.source + ' · lance-graph ' + r.lance_graph_rev.slice(0, 8));
   text('world', 'revisions (source, map, coords) = ' + r.final_revisions.join(', ') +
-       ' · pending proposals at end: ' + r.pending_at_end);
+       ' · pending at end: ' + r.pending_at_end);
   var kv = function (id, pairs) {
     var el = document.getElementById(id);
     pairs.forEach(function (p) {
@@ -68,6 +92,46 @@
   };
   kv('ledger', r.ledger);
   kv('proposer', r.proposer);
+
+  var count = function (res) {
+    return r.rows.filter(function (x) { return x.resolution === res; }).length;
+  };
+  var get = function (pairs, k) {
+    var p = pairs.filter(function (x) { return x[0] === k; })[0];
+    return p ? p[1] : 0;
+  };
+  var kpis = [
+    ['Resolved natively', count('native'), 'observations, no model call', ''],
+    ['Recruited the model', count('model'), 'observations, one bounded turn each', ''],
+    ['Refused before running', count('refused'), 'stale or foreign citations', ''],
+    ['Durable writes', get(r.ledger, 'durable_writes'), 'writes (nothing lands)', ''],
+  ];
+  var kel = document.getElementById('kpis');
+  kpis.forEach(function (k) {
+    var d = document.createElement('div');
+    d.className = 'kpi';
+    ['l', 'v', 'u'].forEach(function (c, i) {
+      var s = document.createElement('div');
+      s.className = c;
+      s.textContent = String(k[i]);
+      d.appendChild(s);
+    });
+    kel.appendChild(d);
+  });
+
+  // Cards are HTML rendered by OGAR's askama template, which escapes every
+  // value (escape="html", no |safe); they come from this crate's own replay.
+  if (r.cards && r.cards.length) {
+    var box = document.getElementById('cards');
+    r.cards.forEach(function (c) {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = c[1];
+      box.appendChild(wrap);
+    });
+    document.getElementById('cardsbox').hidden = false;
+  }
+
+  var chip = { native: 'st-ok', model: 'st-warn', refused: 'st-bad' };
   var body = document.getElementById('rows');
   r.rows.forEach(function (row) {
     var tr = document.createElement('tr');
@@ -75,9 +139,16 @@
                  row.model_requests, row.native_runs, row.nanos == null ? '' : row.nanos, row.detail];
     cells.forEach(function (c, i) {
       var td = document.createElement('td');
-      td.textContent = String(c);
-      if (i === 3 && /^(native|model|refused)$/.test(row.resolution)) td.className = row.resolution;
+      if (i === 3 && chip[row.resolution]) {
+        var b = document.createElement('span');
+        b.className = 'badge ' + chip[row.resolution];
+        b.textContent = row.resolution;
+        td.appendChild(b);
+      } else {
+        td.textContent = String(c);
+      }
       if (i >= 4 && i <= 6) td.className = 'num';
+      if (i === 7) td.className = 'detail';
       tr.appendChild(td);
     });
     body.appendChild(tr);

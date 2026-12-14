@@ -45,7 +45,9 @@ jobs:
       - name: clippy
         run: cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --all-targets --all-features -- -D warnings
       - name: test
-        run: cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --no-fail-fast
+        # `fieldview` adds the OGAR card tests; the disable controls are never
+        # combined with it (they run in the matrix below).
+        run: cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST" --features fieldview --no-fail-fast
 
   disable-controls:
     name: Disable control ${{ matrix.feature }} (must fail)
