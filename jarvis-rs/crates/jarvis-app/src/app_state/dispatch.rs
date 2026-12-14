@@ -29,6 +29,8 @@ impl JarvisApp {
                 let new_id = self.tiling.focused_id();
                 if split {
                     self.perceive_pane_opened(new_id);
+                    // The split moved focus to the new pane.
+                    self.perceive_pane_focused(new_id);
                 }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();
@@ -38,6 +40,7 @@ impl JarvisApp {
                 let closing_id = self.tiling.focused_id();
                 if self.tiling.close_focused() {
                     self.perceive_pane_closed(closing_id);
+                    self.perceive_focus_if_moved(closing_id);
                     self.destroy_webview_for_pane(closing_id);
                     self.sync_webview_bounds();
                     self.needs_redraw = true;
@@ -48,6 +51,8 @@ impl JarvisApp {
                 let new_id = self.tiling.focused_id();
                 if split {
                     self.perceive_pane_opened(new_id);
+                    // The split moved focus to the new pane.
+                    self.perceive_pane_focused(new_id);
                 }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();
@@ -58,6 +63,8 @@ impl JarvisApp {
                 let new_id = self.tiling.focused_id();
                 if split {
                     self.perceive_pane_opened(new_id);
+                    // The split moved focus to the new pane.
+                    self.perceive_pane_focused(new_id);
                 }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();

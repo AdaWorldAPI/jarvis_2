@@ -28,6 +28,15 @@ impl JarvisApp {
     pub(super) fn perceive_pane_focused(&self, pane_id: u32) {
         self.event_bus.publish(Event::PaneFocused(PaneId(pane_id)));
     }
+
+    /// After a tiling mutation that may move focus (a close): publish the
+    /// newly focused pane if focus is no longer on `before`.
+    pub(super) fn perceive_focus_if_moved(&self, before: u32) {
+        let now = self.tiling.focused_id();
+        if now != before {
+            self.perceive_pane_focused(now);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -57,21 +66,51 @@ mod tests {
         }
     }
 
+    /// A split opens the new pane and moves focus to it; closing it removes
+    /// it and moves focus to a remaining pane: a subscriber never holds the
+    /// focus on a closed pane.
     #[test]
-    fn a_split_publishes_the_new_pane_and_a_close_publishes_its_removal() {
+    fn a_split_and_a_close_publish_the_pane_and_where_focus_went() {
         let mut app = app();
+        let first = app.tiling.focused_id();
         let mut rx = app.event_bus.subscribe();
         app.dispatch(Action::SplitHorizontal);
         let opened = app.tiling.focused_id();
+        assert_ne!(opened, first);
         assert_eq!(
             drain(&mut rx),
-            vec![format!("{:?}", Event::PaneOpened(PaneId(opened)))]
+            vec![
+                format!("{:?}", Event::PaneOpened(PaneId(opened))),
+                format!("{:?}", Event::PaneFocused(PaneId(opened))),
+            ]
         );
 
         app.dispatch(Action::ClosePane);
+        let now = app.tiling.focused_id();
+        assert_ne!(now, opened, "focus left the closed pane");
         assert_eq!(
             drain(&mut rx),
-            vec![format!("{:?}", Event::PaneClosed(PaneId(opened)))]
+            vec![
+                format!("{:?}", Event::PaneClosed(PaneId(opened))),
+                format!("{:?}", Event::PaneFocused(PaneId(now))),
+            ]
+        );
+    }
+
+    /// Closing a pane that is not focused leaves focus where it was: no
+    /// focus event.
+    #[test]
+    fn closing_an_unfocused_pane_publishes_no_focus_event() {
+        let mut app = app();
+        let first = app.tiling.focused_id();
+        app.dispatch(Action::SplitVertical);
+        let second = app.tiling.focused_id();
+        let mut rx = app.event_bus.subscribe();
+        app.handle_panel_close(first);
+        assert_eq!(app.tiling.focused_id(), second);
+        assert_eq!(
+            drain(&mut rx),
+            vec![format!("{:?}", Event::PaneClosed(PaneId(first)))]
         );
     }
 
