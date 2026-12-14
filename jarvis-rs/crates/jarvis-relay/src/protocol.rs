@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 /// First message a client sends to identify itself.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type")]
+// The variant names mirror the wire tags (`desktop_hello`, `mobile_hello`, …).
+#[allow(clippy::enum_variant_names)]
 pub enum RelayHello {
     #[serde(rename = "desktop_hello")]
     DesktopHello { session_id: String },

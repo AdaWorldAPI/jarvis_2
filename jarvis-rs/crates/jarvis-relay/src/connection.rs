@@ -200,10 +200,10 @@ pub async fn handle_connection(
                             if let Some(peer) = store.get_peer_tx(&session_id, role).await {
                                 // Mobile sends `{"type":"ping"}` on the WebSocket for keepalive; desktop
                                 // does not consume it as a relay envelope — drop here to avoid noise.
-                                if !is_relay_keepalive_ping(&text) {
-                                    if peer.send(text.to_string()).await.is_err() {
-                                        tracing::debug!(session = %session_id, "Peer channel closed");
-                                    }
+                                if !is_relay_keepalive_ping(&text)
+                                    && peer.send(text.to_string()).await.is_err()
+                                {
+                                    tracing::debug!(session = %session_id, "Peer channel closed");
                                 }
                             }
                         } else if matches!(role, Role::Host) {
@@ -303,6 +303,9 @@ async fn read_hello(
 }
 
 /// Send a RelayResponse as a JSON text frame.
+// The error is tungstenite's own `Error`; boxing it here would only move the
+// allocation into every caller.
+#[allow(clippy::result_large_err)]
 async fn send_response(
     sink: &mut futures_util::stream::SplitSink<
         tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,

@@ -110,7 +110,7 @@ pub fn scan_directory(music_dir: &Path) -> MusicLibrary {
             .album
             .as_deref()
             .unwrap_or("")
-            .cmp(&b.album.as_deref().unwrap_or(""));
+            .cmp(b.album.as_deref().unwrap_or(""));
         if album_cmp != std::cmp::Ordering::Equal {
             return album_cmp;
         }
