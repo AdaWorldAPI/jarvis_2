@@ -70,9 +70,7 @@ pub fn read_tags(path: &Path) -> Option<Track> {
             (None, None, None, None, None, None, None, None)
         };
 
-    let has_cover = tag
-        .map(|t| !t.pictures().is_empty())
-        .unwrap_or(false);
+    let has_cover = tag.map(|t| !t.pictures().is_empty()).unwrap_or(false);
 
     let duration = props.duration().as_secs_f64();
     let duration = if duration > 0.0 { Some(duration) } else { None };
@@ -189,4 +187,3 @@ pub fn save_library_cache(library: &MusicLibrary) {
         }
     }
 }
-
