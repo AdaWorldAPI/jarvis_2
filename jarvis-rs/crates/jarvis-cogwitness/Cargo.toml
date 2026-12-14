@@ -1,0 +1,48 @@
+[package]
+name = "jarvis-cogwitness"
+version = "0.0.0"
+edition = "2021"
+# lance-graph's crates declare rust-version 1.99.0 (its toolchain is 1.100.1).
+rust-version = "1.99.0"
+license = "MIT"
+publish = false
+description = "JARVIS-0 J0/J1: a headless, deterministic replay witness of Jarvis as a consumer of the existing LG-COG-001 seam (lance-graph-flow over DT64 + thought-git). Native resolution first; a model is recruited only for unresolved novelty, and its output is a proposal that is judged, never obeyed. The proposer in this crate is a deterministic MOCK."
+
+# Standalone on purpose, like lance-graph-flow itself:
+# - lance-graph is an internal repository that floats on `main` (EXO-171), so
+#   it must not enter jarvis-rs/Cargo.lock, which the desktop app commits;
+# - the headless witness must not resolve any desktop dependency. It depends
+#   on no jarvis-* crate, wgpu, wry, winit or audio crate (checked by
+#   tests/headless.rs).
+# Build with `--manifest-path`; the Cargo.lock of this workspace is not
+# committed (see .gitignore).
+[workspace]
+
+[dependencies]
+# The one owner seam (LG-COG-001 P2/P4): parse once, resolve to a
+# store-issued MethodRef, admit, run the contract's own transition, judge the
+# claim; alternatives as generation-checked thought-git slots. Default
+# features only: no `rig`, no network, no tokio.
+lance-graph-flow = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
+lance-graph-dt64 = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
+lance-graph-contract = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
+lance-graph-thought-git = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main", default-features = false }
+# The external boundary only (the Living Frame report), never the resolver.
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[features]
+default = []
+# Serialize the replay report at the WebView boundary (examples/living_frame).
+report = ["dep:serde", "dep:serde_json"]
+# Disable controls. Each must turn at least one witness test red.
+# Send every observation to the proposer, skipping native resolution.
+disable-native-resolution = []
+# Skip the frame-currency check on citations and pending proposals.
+disable-frame-check = []
+# Let a proposal's claim override the native decision.
+disable-claim-judgement = []
+
+[[example]]
+name = "living_frame"
+required-features = ["report"]

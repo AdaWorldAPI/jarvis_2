@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Living Frame — JARVIS-0 witness</title>
+<style>
+  :root { color-scheme: dark; --fg:#d8dee9; --dim:#7b8494; --bg:#11151c; --line:#232a35;
+          --native:#7fbf7f; --model:#e0b05a; --refused:#d46a6a; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg);
+         font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  h1 { font-size:15px; margin:0 0 4px; }
+  .banner { color:var(--model); margin:0 0 12px; }
+  .meta { color:var(--dim); margin-bottom:12px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:normal; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .native { color:var(--native); } .model { color:var(--model); } .refused { color:var(--refused); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:16px 0; }
+  .card { border:1px solid var(--line); padding:8px 10px; }
+  .card h2 { font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:normal; }
+  .missing { color:var(--refused); }
+</style>
+</head>
+<body>
+<h1>Living Frame</h1>
+<p class="banner" id="banner"></p>
+<div class="meta" id="meta"></div>
+<div class="grid">
+  <div class="card"><h2>World</h2><div id="world"></div></div>
+  <div class="card"><h2>Native substrate (ledger)</h2><div id="ledger"></div></div>
+  <div class="card"><h2>Model worker</h2><div id="proposer"></div></div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>event</th><th>outcome</th><th>resolved by</th>
+    <th>model req.</th><th>native runs</th><th>ns (reported)</th><th>detail</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<!--
+  Read-only. This page renders report.js, written by
+  `cargo run --features report --example living_frame -- --out <dir>` from an actual
+  replay run. It sends no IPC and holds no state; when report.js is missing it shows
+  that, rather than anything simulated.
+-->
+<script src="report.js"></script>
+<script>
+(function () {
+  var r = window.JARVIS0_REPORT;
+  var text = function (id, s) { document.getElementById(id).textContent = s; };
+  if (!r) {
+    text('banner', 'No report.js: run the witness example to produce one. Nothing is shown in its place.');
+    document.getElementById('banner').className = 'missing';
+    return;
+  }
+  text('banner', r.mock_proposer
+    ? 'MOCK proposer: these rows show the consumer seam, not a real model, token savings or attention parity.'
+    : '');
+  text('meta', r.source + ' · lance-graph ' + r.lance_graph_rev);
+  text('world', 'revisions (source, map, coords) = ' + r.final_revisions.join(', ') +
+       ' · pending proposals at end: ' + r.pending_at_end);
+  var kv = function (id, pairs) {
+    var el = document.getElementById(id);
+    pairs.forEach(function (p) {
+      var d = document.createElement('div');
+      d.textContent = p[0] + ': ' + p[1];
+      el.appendChild(d);
+    });
+  };
+  kv('ledger', r.ledger);
+  kv('proposer', r.proposer);
+  var body = document.getElementById('rows');
+  r.rows.forEach(function (row) {
+    var tr = document.createElement('tr');
+    var cells = [row.seq == null ? '' : row.seq, row.label, row.outcome, row.resolution,
+                 row.model_requests, row.native_runs, row.nanos == null ? '' : row.nanos, row.detail];
+    cells.forEach(function (c, i) {
+      var td = document.createElement('td');
+      td.textContent = String(c);
+      if (i === 3 && /^(native|model|refused)$/.test(row.resolution)) td.className = row.resolution;
+      if (i >= 4 && i <= 6) td.className = 'num';
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+})();
+</script>
+</body>
+</html>
