@@ -25,5 +25,7 @@ docs/manual/jarvis-manual.html
 # Note: ~/.config/jarvis/ is outside repo, but local config testing
 .config/
 
-# Claude Code local settings
-.claude/
+# Claude Code local settings. Only the reviewed shared project settings are
+# tracked; settings.local.json and everything else under .claude/ stay ignored.
+.claude/*
+!.claude/settings.json
