@@ -125,12 +125,15 @@ impl JarvisApp {
         for (id, name, category, entry) in ContentProvider::discover_embedded_plugins() {
             // Only add if not already discovered from filesystem (filesystem takes precedence)
             if !self.config.plugins.local.iter().any(|lp| lp.id == id) {
-                self.config.plugins.local.push(jarvis_config::schema::LocalPlugin {
-                    id,
-                    name,
-                    category,
-                    entry,
-                });
+                self.config
+                    .plugins
+                    .local
+                    .push(jarvis_config::schema::LocalPlugin {
+                        id,
+                        name,
+                        category,
+                        entry,
+                    });
             }
         }
 

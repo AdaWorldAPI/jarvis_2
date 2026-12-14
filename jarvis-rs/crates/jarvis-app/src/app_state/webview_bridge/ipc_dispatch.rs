@@ -369,7 +369,11 @@ impl JarvisApp {
                 // Always destroy and recreate the webview when navigating
                 // back, since WebView2 on Windows doesn't route load_url
                 // through the custom protocol handler for jarvis:// URLs.
-                tracing::info!(pane_id, is_emulator, "Exiting game/plugin, recreating WebView");
+                tracing::info!(
+                    pane_id,
+                    is_emulator,
+                    "Exiting game/plugin, recreating WebView"
+                );
                 if let Some(ref mut registry) = self.webviews {
                     registry.destroy(pane_id);
                 }

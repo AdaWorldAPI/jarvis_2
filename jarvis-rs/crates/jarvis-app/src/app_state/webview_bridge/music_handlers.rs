@@ -13,11 +13,7 @@ use crate::app_state::music_library;
 
 impl JarvisApp {
     /// Handle `music_init` — load cached library or return empty state.
-    pub(in crate::app_state) fn handle_music_init(
-        &mut self,
-        pane_id: u32,
-        payload: &IpcPayload,
-    ) {
+    pub(in crate::app_state) fn handle_music_init(&mut self, pane_id: u32, payload: &IpcPayload) {
         let req_id = extract_req_id(payload);
 
         // Try loading from cache if we don't have it in memory yet
@@ -33,7 +29,11 @@ impl JarvisApp {
             ),
             None => {
                 let dir = music_library::default_music_dir();
-                (dir.to_string_lossy().to_string(), serde_json::json!([]), false)
+                (
+                    dir.to_string_lossy().to_string(),
+                    serde_json::json!([]),
+                    false,
+                )
             }
         };
 
@@ -48,11 +48,7 @@ impl JarvisApp {
     }
 
     /// Handle `music_scan` — scan directory for audio files.
-    pub(in crate::app_state) fn handle_music_scan(
-        &mut self,
-        pane_id: u32,
-        payload: &IpcPayload,
-    ) {
+    pub(in crate::app_state) fn handle_music_scan(&mut self, pane_id: u32, payload: &IpcPayload) {
         let req_id = extract_req_id(payload);
 
         let dir = match payload {
@@ -97,11 +93,7 @@ impl JarvisApp {
     }
 
     /// Handle `music_search` — filter tracks by query.
-    pub(in crate::app_state) fn handle_music_search(
-        &mut self,
-        pane_id: u32,
-        payload: &IpcPayload,
-    ) {
+    pub(in crate::app_state) fn handle_music_search(&mut self, pane_id: u32, payload: &IpcPayload) {
         let req_id = extract_req_id(payload);
 
         let query = match payload {
