@@ -52,10 +52,7 @@ impl JarvisApp {
         let req_id = extract_req_id(payload);
 
         let dir = match payload {
-            IpcPayload::Json(v) => v
-                .get("path")
-                .and_then(|p| p.as_str())
-                .map(|s| PathBuf::from(s)),
+            IpcPayload::Json(v) => v.get("path").and_then(|p| p.as_str()).map(PathBuf::from),
             _ => None,
         }
         .unwrap_or_else(|| {

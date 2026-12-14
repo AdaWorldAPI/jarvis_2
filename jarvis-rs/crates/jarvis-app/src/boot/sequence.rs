@@ -34,6 +34,8 @@ impl BootSequence {
     }
 
     /// Skip the splash screen immediately.
+    // Used by the tests; the splash is not yet wired into the winit loop (see `update`).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn skip(&mut self) {
         if self.phase == BootPhase::Splash {
             self.skip_requested = true;
@@ -65,11 +67,15 @@ impl BootSequence {
     }
 
     /// Whether the boot sequence is complete.
+    // Used by the tests; the splash is not yet wired into the winit loop (see `update`).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn is_ready(&self) -> bool {
         self.phase == BootPhase::Ready
     }
 
     /// Progress through the splash screen (0.0 to 1.0).
+    // Used by the tests; the splash is not yet wired into the winit loop (see `update`).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn progress(&self) -> f64 {
         if self.phase != BootPhase::Splash || self.splash_duration <= 0.0 {
             return 1.0;
@@ -78,6 +84,8 @@ impl BootSequence {
     }
 
     /// Time elapsed since boot started.
+    // Used by the tests; the splash is not yet wired into the winit loop (see `update`).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn elapsed_secs(&self) -> f64 {
         self.start_time.elapsed().as_secs_f64()
     }

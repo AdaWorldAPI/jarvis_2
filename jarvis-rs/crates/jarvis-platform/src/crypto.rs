@@ -8,6 +8,7 @@ use base64::Engine;
 use hmac::Hmac;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use p256::elliptic_curve::Generate;
 use p256::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey};
 use p256::{PublicKey, SecretKey};
 use rand::RngCore;
@@ -159,9 +160,10 @@ impl CryptoService {
 
 impl CryptoService {
     fn generate() -> Result<Self, PlatformError> {
-        let mut rng = rand::thread_rng();
-        let ecdsa_signing_key = SigningKey::random(&mut rng);
-        let ecdh_secret_key = SecretKey::random(&mut rng);
+        // p256 0.14: keys come from the OS RNG through the `Generate` trait
+        // (feature `getrandom`), replacing `random(&mut rand::thread_rng())`.
+        let ecdsa_signing_key = SigningKey::generate();
+        let ecdh_secret_key = SecretKey::generate();
         Self::from_keys(ecdsa_signing_key, ecdh_secret_key)
     }
 
