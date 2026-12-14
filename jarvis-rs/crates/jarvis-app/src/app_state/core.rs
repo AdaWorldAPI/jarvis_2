@@ -31,6 +31,9 @@ pub(super) struct ChatStreamHostState {
 }
 
 #[derive(Debug, Clone, Copy)]
+// The capture rectangle is read only by the macOS capture backend
+// (`workspace_capture/macos.rs`); the Linux and Windows backends are stubs.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(super) struct ChatStreamCaptureRequest {
     pub controller_pane_id: u32,
     pub x: i32,

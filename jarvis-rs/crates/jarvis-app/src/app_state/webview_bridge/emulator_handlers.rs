@@ -75,7 +75,7 @@ impl JarvisApp {
             }
         }
 
-        roms.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+        roms.sort_by_key(|a| a.to_lowercase());
 
         let registry = match &self.webviews {
             Some(r) => r,

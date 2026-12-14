@@ -198,9 +198,27 @@ mod tests {
     fn pty_write_and_read_echo() {
         let mut handle = spawn_pty(80, 24, None).expect("spawn should succeed");
 
+        // Device Status Report request and the cursor-position reply a
+        // terminal emulator sends for it. ConPTY (Windows) opens with the
+        // request and holds the child until it is answered; in the app,
+        // xterm.js answers it. The test stands in for the emulator.
+        const DSR: &[u8] = b"\x1b[6n";
+        const CPR: &[u8] = b"\x1b[1;1R";
+        let has_dsr = |out: &[u8]| out.windows(DSR.len()).any(|w| w == DSR);
+
         // Give the shell time to initialize before sending input.
         // Windows cmd.exe can be slow to start on CI machines.
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        let mut all_output = Vec::new();
+        let mut answered = false;
+        for _ in 0..if cfg!(windows) { 20 } else { 2 } {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            all_output.extend(handle.drain_output());
+            if has_dsr(&all_output) {
+                handle.write_input(CPR).expect("write should succeed");
+                answered = true;
+                break;
+            }
+        }
 
         // Write a command that produces known output.
         // Use \r\n — Windows cmd.exe requires carriage return to execute.
@@ -209,10 +227,13 @@ mod tests {
             .expect("write should succeed");
 
         // Poll for output with retries — CI can be slow, especially on Windows
-        let mut all_output = Vec::new();
         for _ in 0..20 {
             std::thread::sleep(std::time::Duration::from_millis(250));
             all_output.extend(handle.drain_output());
+            if !answered && has_dsr(&all_output) {
+                handle.write_input(CPR).expect("write should succeed");
+                answered = true;
+            }
             let output_str = String::from_utf8_lossy(&all_output);
             if output_str.contains("PTY_TEST_MARKER_12345") {
                 handle.kill();
