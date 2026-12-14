@@ -194,6 +194,7 @@ impl JarvisApp {
         }
 
         if self.tiling.close_pane(pane_id) {
+            self.perceive_pane_closed(pane_id);
             self.destroy_webview_for_pane(pane_id);
             self.sync_webview_bounds();
             self.needs_redraw = true;

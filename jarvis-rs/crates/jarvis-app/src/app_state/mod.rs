@@ -13,6 +13,7 @@ mod init;
 mod menu;
 mod music_library;
 mod palette;
+mod perception;
 mod polling;
 pub(super) mod pty_bridge;
 mod resize_drag;

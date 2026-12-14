@@ -25,8 +25,11 @@ impl JarvisApp {
                     .chrome
                     .content_rect(viewport.width as f32, viewport.height as f32);
                 let dir = self.tiling.auto_split_direction(content);
-                self.tiling.split(dir);
+                let split = self.tiling.split(dir);
                 let new_id = self.tiling.focused_id();
+                if split {
+                    self.perceive_pane_opened(new_id);
+                }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();
                 self.needs_redraw = true;
@@ -34,21 +37,28 @@ impl JarvisApp {
             Action::ClosePane => {
                 let closing_id = self.tiling.focused_id();
                 if self.tiling.close_focused() {
+                    self.perceive_pane_closed(closing_id);
                     self.destroy_webview_for_pane(closing_id);
                     self.sync_webview_bounds();
                     self.needs_redraw = true;
                 }
             }
             Action::SplitHorizontal => {
-                self.tiling.execute(TilingCommand::SplitHorizontal);
+                let split = self.tiling.execute(TilingCommand::SplitHorizontal);
                 let new_id = self.tiling.focused_id();
+                if split {
+                    self.perceive_pane_opened(new_id);
+                }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();
                 self.needs_redraw = true;
             }
             Action::SplitVertical => {
-                self.tiling.execute(TilingCommand::SplitVertical);
+                let split = self.tiling.execute(TilingCommand::SplitVertical);
                 let new_id = self.tiling.focused_id();
+                if split {
+                    self.perceive_pane_opened(new_id);
+                }
                 self.create_webview_for_pane(new_id);
                 self.sync_webview_bounds();
                 self.needs_redraw = true;

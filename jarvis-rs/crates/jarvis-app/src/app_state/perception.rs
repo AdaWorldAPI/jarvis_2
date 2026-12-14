@@ -1,0 +1,113 @@
+//! J1-P structured perception: publish the pane lifecycle Jarvis already
+//! knows, as the typed `Event`s `jarvis-common` already defines, on the
+//! existing `EventBus`.
+//!
+//! No classifier, no model and no new vocabulary: each event is the typed
+//! value at the point where the tiling tree changes. What consumes these
+//! events (a cognitive intake, the Living Frame) is a separate decision.
+//! Registering them as cognitive observation classes needs OGAR concepts
+//! that do not exist yet (EXO-617, `docs/jarvis-0/j1r.md` §B).
+
+use jarvis_common::events::Event;
+use jarvis_common::types::PaneId;
+
+use super::core::JarvisApp;
+
+impl JarvisApp {
+    /// A pane entered the tiling tree.
+    pub(super) fn perceive_pane_opened(&self, pane_id: u32) {
+        self.event_bus.publish(Event::PaneOpened(PaneId(pane_id)));
+    }
+
+    /// A pane left the tiling tree.
+    pub(super) fn perceive_pane_closed(&self, pane_id: u32) {
+        self.event_bus.publish(Event::PaneClosed(PaneId(pane_id)));
+    }
+
+    /// Focus moved to a pane.
+    pub(super) fn perceive_pane_focused(&self, pane_id: u32) {
+        self.event_bus.publish(Event::PaneFocused(PaneId(pane_id)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app_state::core::JarvisApp;
+    use jarvis_common::actions::Action;
+    use jarvis_common::events::Event;
+    use jarvis_common::types::PaneId;
+    use jarvis_config::schema::JarvisConfig;
+    use jarvis_platform::input::KeybindRegistry;
+    use tokio::sync::broadcast::error::TryRecvError;
+
+    fn app() -> JarvisApp {
+        let config = JarvisConfig::default();
+        let registry = KeybindRegistry::from_config(&config.keybinds);
+        JarvisApp::new(config, registry)
+    }
+
+    fn drain(rx: &mut tokio::sync::broadcast::Receiver<Event>) -> Vec<String> {
+        let mut out = Vec::new();
+        loop {
+            match rx.try_recv() {
+                Ok(e) => out.push(format!("{e:?}")),
+                Err(TryRecvError::Empty | TryRecvError::Closed) => return out,
+                Err(TryRecvError::Lagged(_)) => continue,
+            }
+        }
+    }
+
+    #[test]
+    fn a_split_publishes_the_new_pane_and_a_close_publishes_its_removal() {
+        let mut app = app();
+        let mut rx = app.event_bus.subscribe();
+        app.dispatch(Action::SplitHorizontal);
+        let opened = app.tiling.focused_id();
+        assert_eq!(
+            drain(&mut rx),
+            vec![format!("{:?}", Event::PaneOpened(PaneId(opened)))]
+        );
+
+        app.dispatch(Action::ClosePane);
+        assert_eq!(
+            drain(&mut rx),
+            vec![format!("{:?}", Event::PaneClosed(PaneId(opened)))]
+        );
+    }
+
+    #[test]
+    fn a_focus_change_publishes_the_focused_pane() {
+        let mut app = app();
+        app.dispatch(Action::SplitVertical);
+        let mut rx = app.event_bus.subscribe();
+        app.dispatch(Action::FocusPrevPane);
+        let focused = app.tiling.focused_id();
+        assert_eq!(
+            drain(&mut rx),
+            vec![format!("{:?}", Event::PaneFocused(PaneId(focused)))]
+        );
+    }
+
+    /// Can stay silent: closing the last pane is refused by the tiling tree,
+    /// so nothing is published.
+    #[test]
+    fn a_refused_close_publishes_nothing() {
+        let mut app = app();
+        let mut rx = app.event_bus.subscribe();
+        app.dispatch(Action::ClosePane);
+        assert!(drain(&mut rx).is_empty());
+    }
+
+    /// A split refused at the panel limit publishes nothing.
+    #[test]
+    fn a_refused_new_pane_publishes_nothing() {
+        let mut app = app();
+        let max = app.config.layout.max_panels as usize;
+        while app.tiling.pane_count() < max {
+            app.dispatch(Action::NewPane);
+        }
+        let mut rx = app.event_bus.subscribe();
+        app.dispatch(Action::NewPane);
+        assert!(drain(&mut rx).is_empty());
+    }
+}
