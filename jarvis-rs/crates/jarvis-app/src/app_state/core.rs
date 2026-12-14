@@ -107,6 +107,9 @@ pub struct JarvisApp {
     pub(super) chat_stream_capture_rx: Option<Receiver<ChatStreamCaptureResult>>,
     pub(super) chat_stream_capture_in_flight: bool,
     pub(super) last_terminal_focus: Option<u32>,
+    /// The focus last published on the EventBus (J1-P perception), so a
+    /// focus event is published only when focus actually changes.
+    pub(super) perceived_focus: std::cell::Cell<Option<u32>>,
 
     // Crypto service (identity + encryption)
     pub(super) crypto: Option<jarvis_platform::CryptoService>,
@@ -189,6 +192,7 @@ impl JarvisApp {
             chat_stream_capture_rx: None,
             chat_stream_capture_in_flight: false,
             last_terminal_focus: Some(1),
+            perceived_focus: std::cell::Cell::new(None),
             crypto: None,
             boot: None,
             boot_webview_active: false,

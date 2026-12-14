@@ -8,7 +8,8 @@
 //! external boundary (model transport), so serialization here is allowed; the
 //! resolver past it only sees typed values: `Candidate`, `Microcode`.
 
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
 
@@ -55,6 +56,10 @@ pub enum Unavailable {
     /// The worker did not answer within the turn's time bound. The late
     /// answer, if any, is dropped.
     TimedOut,
+    /// The worker is still busy with earlier turns (e.g. ones that timed
+    /// out) up to the outstanding-work bound: the turn is refused, not
+    /// queued behind them.
+    Saturated,
 }
 
 /// How the mock answers. Deterministic and explicit: a script, not a model.
@@ -90,6 +95,8 @@ pub struct ProposerStats {
     pub unavailable: u32,
     /// Requests whose answer did not arrive within the time bound.
     pub timed_out: u32,
+    /// Requests refused because the worker had too much outstanding work.
+    pub saturated: u32,
     /// Bytes of question text sent (a proxy; a mock has no tokens).
     pub bytes_out: u64,
     /// Bytes of answer text received.
@@ -106,13 +113,26 @@ pub struct ProposerStats {
 /// channel; [`terminate`](Self::terminate) sends `Stop` and joins it, so a
 /// worker in the middle of a slow answer is joined only once that answer is
 /// done (the answer goes nowhere).
+///
+/// A third bound covers the work a timeout leaves behind: a timed-out turn
+/// still occupies the worker until it answers. At most
+/// [`max_outstanding`](Self::with_max_outstanding) turns (default
+/// [`DEFAULT_MAX_OUTSTANDING`]) may be outstanding in the worker; a turn
+/// beyond that is refused as [`Unavailable::Saturated`] instead of queueing
+/// behind stalled work.
 pub struct ProposerHandle {
     tx: Option<mpsc::Sender<Msg>>,
     join: Option<thread::JoinHandle<()>>,
     script: MockScript,
     timeout: Duration,
+    max_outstanding: usize,
+    /// Turns sent to the worker and not yet finished by it.
+    outstanding: Arc<AtomicUsize>,
     stats: ProposerStats,
 }
+
+/// How many turns may be outstanding in the worker unless set otherwise.
+pub const DEFAULT_MAX_OUTSTANDING: usize = 1;
 
 /// How long one turn waits for its answer unless set otherwise.
 pub const DEFAULT_TURN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -126,6 +146,8 @@ impl ProposerHandle {
             join: None,
             script,
             timeout: DEFAULT_TURN_TIMEOUT,
+            max_outstanding: DEFAULT_MAX_OUTSTANDING,
+            outstanding: Arc::new(AtomicUsize::new(0)),
             stats: ProposerStats::default(),
         };
         h.start();
@@ -139,14 +161,35 @@ impl ProposerHandle {
         self
     }
 
+    /// The same handle with a different bound on outstanding turns (≥ 1).
+    #[must_use]
+    pub fn with_max_outstanding(mut self, n: usize) -> Self {
+        self.max_outstanding = n.max(1);
+        self
+    }
+
+    /// Turns the worker has accepted and not yet finished.
+    #[must_use]
+    pub fn outstanding(&self) -> usize {
+        self.outstanding.load(Ordering::Acquire)
+    }
+
     fn start(&mut self) {
         let (tx, rx) = mpsc::channel::<Msg>();
         let script = self.script;
+        // A fresh worker owns a fresh count: work stranded in a terminated
+        // worker does not block its successor.
+        let outstanding = Arc::new(AtomicUsize::new(0));
+        self.outstanding = Arc::clone(&outstanding);
         let join = thread::Builder::new()
             .name("jarvis0-mock-proposer".into())
             .spawn(move || {
                 while let Ok(Msg::Ask(ask, reply)) = rx.recv() {
-                    let _ = reply.send(mock_answer(script, &ask));
+                    let answer = mock_answer(script, &ask);
+                    // Finished before the answer is sent, so a caller that
+                    // receives it already sees the worker free.
+                    outstanding.fetch_sub(1, Ordering::AcqRel);
+                    let _ = reply.send(answer);
                 }
             })
             .expect("spawn mock proposer");
@@ -182,7 +225,8 @@ impl ProposerHandle {
     ///
     /// # Errors
     /// [`Unavailable::Terminated`] when no worker is running;
-    /// [`Unavailable::TimedOut`] when it does not answer in time.
+    /// [`Unavailable::TimedOut`] when it does not answer in time;
+    /// [`Unavailable::Saturated`] when earlier turns are still outstanding.
     pub fn ask(&mut self, ask: Ask) -> Result<Answer, Unavailable> {
         self.stats.requests += 1;
         self.stats.bytes_out += match &ask {
@@ -192,8 +236,14 @@ impl ProposerHandle {
             self.stats.unavailable += 1;
             return Err(Unavailable::Terminated);
         };
+        if self.outstanding.load(Ordering::Acquire) >= self.max_outstanding {
+            self.stats.saturated += 1;
+            return Err(Unavailable::Saturated);
+        }
         let (rtx, rrx) = mpsc::channel();
+        self.outstanding.fetch_add(1, Ordering::AcqRel);
         if tx.send(Msg::Ask(ask, rtx)).is_err() {
+            self.outstanding.fetch_sub(1, Ordering::AcqRel);
             self.stats.unavailable += 1;
             return Err(Unavailable::Terminated);
         }

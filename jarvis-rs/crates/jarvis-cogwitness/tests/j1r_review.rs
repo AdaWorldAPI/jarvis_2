@@ -179,3 +179,74 @@ fn any_proposer_is_judged_the_same_way() {
     assert_eq!(fake.stats.requests, 1);
     assert_eq!(world.overlay.live(), 0);
 }
+
+/// Outstanding work is bounded, not only the caller's wait: a timed-out turn
+/// still occupies the worker, and the next turn is refused (`Saturated`)
+/// instead of queueing behind it. Once the stalled turn finishes, turns are
+/// accepted again. Known observations never need the worker.
+#[test]
+fn work_left_by_a_timeout_saturates_the_worker_instead_of_queueing() {
+    let mut world = World::new(BEFORE);
+    let mut p =
+        ProposerHandle::spawn_mock(MockScript::Stall(300)).with_timeout(Duration::from_millis(30));
+    let first = world.resolve(&contradiction(&world, 1), &mut p);
+    assert!(matches!(
+        first,
+        Outcome::Contradiction {
+            proposal: Proposal::WorkerUnavailable,
+            ..
+        }
+    ));
+    assert_eq!(p.stats().timed_out, 1);
+    assert_eq!(
+        p.outstanding(),
+        1,
+        "the timed-out turn still occupies the worker"
+    );
+
+    let t = Instant::now();
+    let second = world.resolve(&contradiction(&world, 2), &mut p);
+    assert!(matches!(
+        second,
+        Outcome::Contradiction {
+            proposal: Proposal::WorkerUnavailable,
+            ..
+        }
+    ));
+    assert!(
+        t.elapsed() < Duration::from_millis(30),
+        "refused at once, not waited"
+    );
+    assert_eq!(p.stats().saturated, 1);
+
+    let known = evaluation(
+        3,
+        KNOWN_CLASS,
+        EvidentialEffect::IncreaseEligible,
+        CounterfactualVerdict::Necessary,
+        None,
+        world.seal(),
+    );
+    assert!(matches!(
+        world.resolve(&known, &mut p),
+        Outcome::Native { .. }
+    ));
+
+    // The stalled turn finishes; the worker accepts turns again.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while p.outstanding() > 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(p.outstanding(), 0);
+    let _ = world.resolve(&contradiction(&world, 4), &mut p);
+    assert_eq!(
+        p.stats().saturated,
+        1,
+        "not refused once the worker is free"
+    );
+    assert_eq!(
+        p.stats().requests,
+        3,
+        "the known observation made no request"
+    );
+}

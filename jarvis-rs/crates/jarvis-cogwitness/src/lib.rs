@@ -353,7 +353,7 @@ impl World {
         let text = match proposer.ask(Ask::Candidate { question: q }) {
             Ok(Answer::Text(t)) => t,
             Ok(Answer::Microcode { .. }) => return Proposal::Mismatch,
-            Err(Unavailable::Terminated | Unavailable::TimedOut) => {
+            Err(Unavailable::Terminated | Unavailable::TimedOut | Unavailable::Saturated) => {
                 return Proposal::WorkerUnavailable
             }
         };
@@ -435,7 +435,7 @@ impl World {
         }) {
             Ok(Answer::Microcode { plans, abstain }) => (plans, abstain),
             Ok(Answer::Text(_)) => return Proposal::Mismatch,
-            Err(Unavailable::Terminated | Unavailable::TimedOut) => {
+            Err(Unavailable::Terminated | Unavailable::TimedOut | Unavailable::Saturated) => {
                 return Proposal::WorkerUnavailable
             }
         };
