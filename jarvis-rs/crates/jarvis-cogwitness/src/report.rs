@@ -29,8 +29,8 @@ pub struct Report {
     pub lance_graph_rev: String,
     pub rows: Vec<Row>,
     pub final_revisions: [u64; 3],
-    pub ledger: [(&'static str, u64); 6],
-    pub proposer: [(&'static str, u64); 6],
+    pub ledger: [(&'static str, u64); 7],
+    pub proposer: [(&'static str, u64); 7],
     pub pending_at_end: usize,
 }
 
@@ -155,12 +155,14 @@ impl Report {
                 ("frame_checks", u64::from(l.frame_checks)),
                 ("thoughts_placed", u64::from(l.thoughts_placed)),
                 ("thoughts_discarded", u64::from(l.thoughts_discarded)),
+                ("thoughts_displaced", u64::from(l.thoughts_displaced)),
                 ("durable_writes", u64::from(l.durable_writes)),
             ],
             proposer: [
                 ("requests", u64::from(p.requests)),
                 ("answered", u64::from(p.answered)),
                 ("unavailable", u64::from(p.unavailable)),
+                ("timed_out", u64::from(p.timed_out)),
                 ("bytes_out", p.bytes_out),
                 ("bytes_in", p.bytes_in),
                 ("worker_starts", u64::from(p.starts)),

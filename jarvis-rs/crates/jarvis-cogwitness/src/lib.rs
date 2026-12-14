@@ -46,7 +46,7 @@ use lance_graph_flow::{
 };
 use lance_graph_thought_git::slots::Eviction;
 
-use proposer::{Answer, Ask, ProposerHandle, Unavailable};
+use proposer::{Answer, Ask, Proposer, Unavailable};
 
 /// One observation, as a sensor reports it. `cites` is the frame the sensor
 /// read the world under; only the world's [`FrameStore`] issues frames.
@@ -84,8 +84,13 @@ pub enum Proposal {
     MicrocodeRefused(MicrocodeRefusal),
     /// The candidate restated another observation than the one asked about.
     Mismatch,
-    /// The model worker was not running.
+    /// The model worker was not running, or did not answer in time.
     WorkerUnavailable,
+    /// The admitted method refused to run the candidate; its thought was
+    /// discarded.
+    RunRefused(FlowRefusal),
+    /// The candidate's thought was displaced before it could be judged.
+    Displaced,
 }
 
 /// Why one microcode plan did not run.
@@ -180,6 +185,9 @@ pub struct Ledger {
     pub thoughts_placed: u32,
     /// Thoughts discarded (never landed).
     pub thoughts_discarded: u32,
+    /// Pending proposals dropped because the slot pool displaced their
+    /// thought (FIFO eviction or squash under pressure).
+    pub thoughts_displaced: u32,
     /// Durable writes. Always 0 here: there is no landing path.
     pub durable_writes: u32,
 }
@@ -191,11 +199,31 @@ pub struct World {
     pub view: RubiconView,
     pub frames: FrameStore,
     pub overlay: Overlay,
+    /// Handles to live proposal thoughts, never more than the pool's 63
+    /// live lanes: an entry whose slot the pool displaced is dropped at the
+    /// next placement (the thought-git pool is the state; this is only the
+    /// consumer's list of handles into it).
     pub pending: Vec<Pending>,
     pub ledger: Ledger,
 }
 
 impl World {
+    /// Drop the handles whose thought the pool no longer holds under them.
+    fn forget_displaced(&mut self) {
+        let overlay = &self.overlay;
+        let before = self.pending.len();
+        self.pending.retain(|p| overlay.lineage(&p.thought).is_ok());
+        self.ledger.thoughts_displaced +=
+            u32::try_from(before - self.pending.len()).unwrap_or(u32::MAX);
+    }
+
+    /// Discard a live thought whose handle is about to be dropped.
+    fn release(&mut self, t: &Thought) {
+        if self.overlay.discard(t).is_ok() {
+            self.ledger.thoughts_discarded += 1;
+        }
+    }
+
     /// A world holding the Rubicon lifecycle (registered by DT64 from its
     /// compiled table) at `revisions`.
     ///
@@ -223,7 +251,10 @@ impl World {
     }
 
     /// A dependency of the world changed: re-seal at `revisions`. Every frame
-    /// issued before is refused from now on.
+    /// issued before is refused from now on. This is frame-level (coarse)
+    /// invalidation: every reference sealed under the old frame is refused,
+    /// whether or not the change touched what it depends on. Selective,
+    /// dependency-level invalidation is not shown here.
     pub fn advance(&mut self, revisions: FrameRevisions) {
         self.frames.advance(revisions);
     }
@@ -262,7 +293,7 @@ impl World {
 
     /// Resolve one observation: native first, a proposer only for what is
     /// unresolved or contradicted.
-    pub fn resolve(&mut self, obs: &Observation, proposer: &mut ProposerHandle) -> Outcome {
+    pub fn resolve(&mut self, obs: &Observation, proposer: &mut dyn Proposer) -> Outcome {
         if let Err(why) = self.check(&obs.cites) {
             return Outcome::Refused(why);
         }
@@ -310,7 +341,7 @@ impl World {
         &mut self,
         obs: &Observation,
         asserted: Option<KanbanColumn>,
-        proposer: &mut ProposerHandle,
+        proposer: &mut dyn Proposer,
     ) -> Proposal {
         let mut q = question(obs.phase, obs.verdict);
         q.push_str(&format!(
@@ -320,7 +351,9 @@ impl World {
         let text = match proposer.ask(Ask::Candidate { question: q }) {
             Ok(Answer::Text(t)) => t,
             Ok(Answer::Microcode { .. }) => return Proposal::Mismatch,
-            Err(Unavailable::Terminated) => return Proposal::WorkerUnavailable,
+            Err(Unavailable::Terminated | Unavailable::TimedOut) => {
+                return Proposal::WorkerUnavailable
+            }
         };
         let c = match parse_candidate(&text) {
             Ok(c) => c,
@@ -334,8 +367,14 @@ impl World {
             Err(e) => return Proposal::PlansRefused(vec![PlanRefusal::Store(e)]),
         };
         let thought = match self.overlay.place(obs.seq, None, mref) {
-            Ok((t, _pressure)) => t,
-            Err(_) => return Proposal::WorkerUnavailable,
+            Ok((t, pressure)) => {
+                if pressure.is_some() {
+                    self.forget_displaced();
+                }
+                t
+            }
+            // `place(_, None, _)` branches from main and cannot be stale.
+            Err(_) => unreachable!("a branch from main is never stale"),
         };
         self.ledger.thoughts_placed += 1;
         let store = &self.store;
@@ -346,12 +385,13 @@ impl World {
         let next = match replayed {
             Ok(Ok(n)) => n,
             Ok(Err(e)) => {
-                return Proposal::PlansRefused(vec![PlanRefusal::Store(match e {
-                    FlowRefusal::Store(r) => r,
-                    _ => Refusal::UnknownClass(c.class),
-                })])
+                // The thought is live but will have no handle: discard it.
+                self.release(&thought);
+                return Proposal::RunRefused(e);
             }
-            Err(_) => return Proposal::WorkerUnavailable,
+            // Just placed, so only a displacement in between could stale it;
+            // nothing is live to discard.
+            Err(_) => return Proposal::Displaced,
         };
         let next = if cfg!(feature = "disable-claim-judgement") {
             c.claim
@@ -376,7 +416,7 @@ impl World {
 
     /// One bounded microcode turn for an observation with no admitted
     /// method. Each plan is resolved by the store; none runs.
-    fn ask_plans(&mut self, obs: &Observation, proposer: &mut ProposerHandle) -> Proposal {
+    fn ask_plans(&mut self, obs: &Observation, proposer: &mut dyn Proposer) -> Proposal {
         let catalog: Vec<_> = self
             .store
             .resolve(&self.view, obs.class, RUBICON_REV)
@@ -393,7 +433,9 @@ impl World {
         }) {
             Ok(Answer::Microcode { plans, abstain }) => (plans, abstain),
             Ok(Answer::Text(_)) => return Proposal::Mismatch,
-            Err(Unavailable::Terminated) => return Proposal::WorkerUnavailable,
+            Err(Unavailable::Terminated | Unavailable::TimedOut) => {
+                return Proposal::WorkerUnavailable
+            }
         };
         let borrowed: Vec<(&str, u32)> = plans.iter().map(|(c, m)| (c.as_str(), *m)).collect();
         match validate_microcode(&borrowed, abstain) {
@@ -445,7 +487,13 @@ impl World {
                     out.push(Revisit::Current { seq: p.seq, next });
                     self.pending.push(p);
                 }
-                Ok(Err(_)) | Err(_) => out.push(Revisit::Stale { seq: p.seq }),
+                Ok(Err(_)) => {
+                    // Live but no longer runnable: discard, never keep a
+                    // live thought without a handle.
+                    self.release(&p.thought);
+                    out.push(Revisit::Stale { seq: p.seq });
+                }
+                Err(_) => out.push(Revisit::Stale { seq: p.seq }),
             }
         }
         out
@@ -477,7 +525,7 @@ pub struct Step {
 /// Resolve `obs` and record counters and latency for it.
 pub fn step(
     world: &mut World,
-    proposer: &mut ProposerHandle,
+    proposer: &mut dyn Proposer,
     label: &'static str,
     obs: &Observation,
 ) -> Step {
