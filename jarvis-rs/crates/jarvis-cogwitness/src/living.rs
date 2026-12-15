@@ -28,14 +28,16 @@
 //! authorization before projection); row selection is out of scope here (one
 //! row per transition, as in a2ui-rs PR #100).
 //!
-//! Gaps this module works around (recorded, not fixed):
-//! - The contract's `SubscriptionTable` answers "who fires" but does not
-//!   return a subscriber's interest mask, so the interest plane is recovered
-//!   by asking `notify` once per changed position. Owner question: EXO-583.
-//! - `lance_graph_rbac::authorize::ClassGrants` does not carry a role's
-//!   `PermissionSpec::projection` into `ClassRbac::field_mask`, so the tests
-//!   use their own `ClassRbac` fixture policy. The intended owner impl is
-//!   OGAR's `OgarClassView` (EXO-620 Q3).
+//! Notes (see `docs/jarvis-0/j1s1.md`):
+//! - Interest is selected with `SubscriptionTable::notify`, once per changed
+//!   position: `fires` is one intersection plus an emptiness check, so this
+//!   is mask algebra, not a workaround. No accessor is asked for.
+//! - A role's field projection is grant data supplied by the `ClassRbac`
+//!   impl (intended: OGAR's `OgarClassView`, EXO-620 Q3). The reference
+//!   `ClassGrants` does not supply it, so the tests use a fixture policy.
+//! - The intersections here are hand-written over `WideFieldMask`, not
+//!   lowered through Quack to a `mask_risc::Program` (UNVERIFIED whether
+//!   Quack expresses a per-subscriber intersection).
 
 use lance_graph_contract::class_view::WideFieldMask;
 use lance_graph_contract::kanban::KanbanColumn;
