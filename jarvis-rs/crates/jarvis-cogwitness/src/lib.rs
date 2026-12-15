@@ -30,6 +30,7 @@
 #[cfg(feature = "fieldview")]
 pub mod fieldview;
 pub mod fixture;
+pub mod living;
 pub mod proposer;
 #[cfg(feature = "report")]
 pub mod report;
@@ -192,6 +193,12 @@ pub struct Ledger {
     pub thoughts_displaced: u32,
     /// Durable writes. Always 0 here: there is no landing path.
     pub durable_writes: u32,
+    /// Living Frame projections emitted (an empty one included).
+    pub projections: u32,
+    /// Living Frame projections refused by currency or policy.
+    pub projections_refused: u32,
+    /// Field values read for projections: only selected positions are read.
+    pub values_read: u32,
 }
 
 /// The resident world: owned by the consumer process, independent of any

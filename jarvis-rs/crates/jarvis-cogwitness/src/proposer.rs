@@ -320,3 +320,21 @@ fn mock_answer(script: MockScript, ask: &Ask) -> Answer {
         (_, Ask::Candidate { .. }) => Answer::Text("(mock) I abstain.".into()),
     }
 }
+
+/// No model at all: every request is counted and refused. Used where a test
+/// must show that a path never asks (J1-S1: `stats().requests == 0`).
+#[derive(Debug, Default)]
+pub struct NoModel {
+    stats: ProposerStats,
+}
+
+impl Proposer for NoModel {
+    fn ask(&mut self, _ask: Ask) -> Result<Answer, Unavailable> {
+        self.stats.requests += 1;
+        self.stats.unavailable += 1;
+        Err(Unavailable::Terminated)
+    }
+    fn stats(&self) -> ProposerStats {
+        self.stats
+    }
+}
