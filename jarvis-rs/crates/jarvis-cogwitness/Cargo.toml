@@ -26,6 +26,9 @@ description = "JARVIS-0 J0/J1: a headless, deterministic replay witness of Jarvi
 lance-graph-flow = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
 lance-graph-dt64 = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
 lance-graph-contract = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
+# The classid-keyed authorization kernel (authorize_scoped): the Living
+# Frame's Permitted plane. Depends only on lance-graph-contract.
+lance-graph-rbac = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main" }
 lance-graph-thought-git = { git = "https://github.com/AdaWorldAPI/lance-graph", branch = "main", default-features = false }
 # The Living Frame's field cards: OGAR's askama fieldview (render_field_view),
 # fed by DT64's Resolved::field_view rows. Optional; boundary only. It pulls

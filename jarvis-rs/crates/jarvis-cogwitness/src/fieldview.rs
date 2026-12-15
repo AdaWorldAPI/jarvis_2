@@ -15,9 +15,10 @@
 
 use lance_graph_contract::class_view::WideFieldMask;
 use lance_graph_contract::ogar_codebook::classid_concept;
-use lance_graph_dt64::rubicon::{COUNTERFACTUAL, EFFECT, NEXT_PHASE, PHASE, RUBICON_REV};
+use lance_graph_dt64::rubicon::RUBICON_REV;
 use ogar_render_askama::{render_field_view, FieldView};
 
+use crate::living::field_text;
 use crate::{Outcome, Step, World};
 
 /// The value text of `pos` for this step, or `None` when the step did not
@@ -27,16 +28,7 @@ fn value(step: &Step, pos: u8) -> Option<String> {
         Outcome::Native { next } | Outcome::Contradiction { native: next, .. } => Some(*next),
         _ => None,
     };
-    Some(match pos {
-        PHASE => format!("{:?}", step.phase),
-        EFFECT => format!("{:?}", step.verdict.effect),
-        COUNTERFACTUAL => format!("{:?}", step.verdict.counterfactual),
-        NEXT_PHASE => match next? {
-            Some(c) => format!("{c:?}"),
-            None => "Hold".to_string(),
-        },
-        _ => return None,
-    })
+    field_text(step.phase, step.verdict, next, pos)
 }
 
 /// One field card for `step`, or `None` if its class has no registered
